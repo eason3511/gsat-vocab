@@ -139,6 +139,7 @@ details.sets summary::after{content:" ＋";color:var(--mut)}details.sets[open] s
 .sg label span{display:flex;justify-content:space-between;gap:8px}
 .sg output{color:var(--sv);font-weight:600}
 .sg input[type=range]{width:100%;accent-color:var(--fl);height:28px}
+.sg .wide{grid-column:1/-1}.sg textarea{min-height:76px;border-radius:10px;border:1px solid var(--ln);background:var(--n8);padding:10px 12px;font:15px/1.6 "PingFang TC",sans-serif;color:var(--sv);resize:vertical}.sg small{font-size:12.5px;line-height:1.6}
 .sg select{min-height:42px;border-radius:10px;border:1px solid var(--ln);background:var(--n8);padding:0 10px;font-size:16px}
 .chk{display:flex!important;align-items:center;gap:10px;color:var(--sv)!important;min-height:42px}
 .chk input{width:22px;height:22px;accent-color:var(--fl)}
@@ -170,6 +171,9 @@ details.sets summary::after{content:" ＋";color:var(--mut)}details.sets[open] s
             <label><span>左右留白 <output id="oMg"></output></span><input type="range" id="sMg" min="0" max="25" step="1"></label>
             <label><span>跟讀靈敏度</span><select id="sSens"><option value="s">穩定（少誤跳）</option><option value="n">標準</option><option value="l">寬鬆（口音重、念錯多時）</option></select></label>
             <label><span>語音語言</span><select id="sLang"><option value="zh-TW">中文（台灣）</option><option value="cmn-Hans-CN">中文（中國）</option><option value="en-US">English</option></select></label>
+            <label class="wide"><span>自訂詞彙（每行一組，用 = 隔開；稿子寫哪一種、嘴巴念哪一種都對得上）</span>
+              <textarea id="sVoc" rows="3" spellcheck="false" placeholder="啟源資本 = Ignite Capital&#10;幣圈 = crypto&#10;Toobit = 兔比特"></textarea>
+              <small>已內建：比特幣＝BTC＝大餅、以太坊＝ETH、USDT＝泰達幣、SOL、BNB、幣安、OKX、狗狗幣、XRP、做多＝long、做空＝short、停損＝止損、停利＝止盈、均線＝MA、K線、美金＝USD＝$、台幣、YouTube＝YT、IG、臉書＝FB、OK。數字的各種念法（2026／二零二六／兩千零二十六、50%／百分之五十／五十趴、1:3／一比三、10x／十倍、10萬／100K）會自動對上。</small></label>
             <label class="chk"><input type="checkbox" id="sPred">提前捲動（講話時字會先滑一點，減少延遲感）</label>
             <label class="chk"><input type="checkbox" id="sLn">顯示閱讀位置的小箭頭</label>
             <label class="chk"><input type="checkbox" id="sMx">手機左右鏡像（提詞機玻璃要開）</label>
@@ -207,40 +211,131 @@ details.sets summary::after{content:" ＋";color:var(--mut)}details.sets[open] s
 </section>
 
 <script>
-/* ===== 中文跟讀比對 v2 ===== */
-{
-const CJK=/[㐀-鿿豈-﫿]/,LAT=/[A-Za-z]/,DIG=/[0-9０-９]/;
-const DPY=['ling','yi','er','san','si','wu','liu','qi','ba','jiu'];
-const CNUM='零〇一二兩两三四五六七八九十百千萬万億亿';
+/* ===== 中文跟讀比對 v3 ===== */
+(function(root){
+const TOKVER=3;
+const CJK=/[㐀-鿿豈-﫿]/,LAT=/[A-Za-z]/,DIG=/[0-9]/;
+const CD={'零':0,'〇':0,'一':1,'二':2,'兩':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};
+const CU={'十':10,'百':100,'千':1000};
+const CB={'萬':1e4,'万':1e4,'億':1e8,'亿':1e8};
+const DROP='嗯呃欸誒蛤恩唉噢';
+const FILL='啊喔齁哦嘛啦耶呀';
+const PART='的了地得著着呢吧嗎吗';
+const BUILTIN=`比特幣|比特币|BTC|Bitcoin|大餅|大饼
+以太坊|以太幣|以太币|ETH|Ethereum|以太|姨太
+泰達幣|泰达币|USDT|泰達|泰达
+索拉納|索拉纳|SOL|Solana
+幣安幣|币安币|BNB
+幣安|币安|Binance
+歐易|欧易|OKX
+狗狗幣|狗狗币|DOGE|Dogecoin
+瑞波幣|瑞波币|XRP
+做多|long
+做空|short
+停損|止損|止损|stop loss
+停利|止盈|take profit
+均線|均线|MA
+K線|K线|K棒
+~美金|美元|USD|美刀|$|＄
+~台幣|台币|新台幣|新台币|TWD|NTD
+YouTube|YT|油管
+IG|Instagram|哀居
+臉書|脸书|FB|Facebook
+OK|okay|歐K|欧K|歐凱
+email|e-mail|伊媚兒`;
 const fz=p=>p.replace(/^([zcs])h/,'$1').replace(/^n(?=[a-z])/,'l').replace(/^f(?=[a-z])/,'h').replace(/ng$/,'n');
-function unitize(text,pyFn){const u=[];let i=0,run=[];const n=text.length;
-  const flush=()=>{if(!run.length)return;const s=run.map(k=>u[k].s).join('');let a=null;if(pyFn){try{a=pyFn(s)}catch(e){a=null}}
-    run.forEach((k,j)=>{const p=a&&a[j]?String(a[j]).toLowerCase():u[k].s;u[k].py=p;u[k].np=fz(p)});run=[]};
-  while(i<n){const c=text[i];
-    if(CJK.test(c)){u.push({s:c,r:true,py:c,np:c,num:CNUM.includes(c)});run.push(u.length-1);i++}
-    else if(DIG.test(c)){flush();const d=c.charCodeAt(0)>=0xff10?c.charCodeAt(0)-0xff10:+c;u.push({s:c,r:true,py:DPY[d],np:fz(DPY[d]),num:true});i++}
-    else if(LAT.test(c)){flush();let j=i;while(j<n&&LAT.test(text[j]))j++;const w=text.slice(i,j);u.push({s:w,r:true,py:w.toLowerCase(),np:w.toLowerCase()});i=j}
-    else{flush();u.push({s:c,r:false});i++}}
-  flush();return u}
-const cost=(a,b)=>a.s===b.s?0:a.py===b.py?.1:a.np===b.np?.35:(a.num&&b.num)?.3:1;
+const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+
+/* 詞彙表：內建＋自訂（每行一組，| = 、 分隔，第一個是標準寫法，~ 開頭代表可省略的詞） */
+function vocab(custom,pyFn){
+  const groups=[];const map=new Map();const pats=[];
+  for(const line of (BUILTIN+'\n'+(custom||'')).split('\n')){
+    let l=line.trim();if(!l)continue;let soft=false;if(l[0]==='~'){soft=true;l=l.slice(1)}
+    const vs=l.split(/\s*[|=、,，]\s*/).map(x=>x.trim()).filter(Boolean);if(vs.length<2)continue;
+    const g={canon:vs[0],soft,u:null};groups.push(g);
+    for(const v of vs){const key=v.toLowerCase().replace(/\s+/g,'');if(!key||map.has(key))continue;map.set(key,g);
+      const lat=/^[A-Za-z]+$/.test(v.replace(/[\s-]/g,''));
+      pats.push({len:key.length,p:lat&&v.length<=5&&!/\s/.test(v)?v.split('').map(esc).join('\\s*'):esc(v).replace(/\s+/g,'\\s*')})}}
+  pats.sort((a,b)=>b.len-a.len);
+  const re=pats.length?new RegExp(pats.map(x=>x.p).join('|'),'iy'):null;
+  const ctx={re,map,pyFn};
+  for(const g of groups){g.u=tokenize(g.canon,pyFn,null).flatMap(s=>s.u);if(g.soft)g.u.forEach(u=>u.soft=true)}
+  return ctx}
+
+function numU(v,pct){const k=+v.toFixed(6);return{s:k+(pct?'%':''),k:'n:'+k+(pct?'%':''),num:true}}
+function parseA(t,i){const re=/(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/y;re.lastIndex=i;const m=re.exec(t);if(!m)return null;
+  let v=parseFloat(m[0].replace(/,/g,'')),e=i+m[0].length,pct=false;const c=t[e],nx=t[e+1]||'';
+  if(c==='%'||c==='趴'){pct=true;e++}
+  else if((c==='k'||c==='K')&&!LAT.test(nx)&&!/[線线棒]/.test(nx)){v*=1e3;e++}
+  else if(c==='M'&&!LAT.test(nx)){v*=1e6;e++}
+  else if(CB[c]){v*=CB[c];e++;const d=t[e];const dv=DIG.test(d||'')?+d:CD[d];const n2=t[e+1]||'';
+    if(dv!=null&&!(DIG.test(n2)||CD[n2]!=null||CU[n2]||CB[n2]))v+=dv*CB[c]/10,e++}
+  else if(CU[c]&&c!=='十'){v*=CU[c];e++}
+  return{v,pct,e}}
+function cval(s){const[ip,fp]=s.split('.');let iv;
+  if(!ip)return null;
+  if(!/[十百千萬万億亿]/.test(ip)){iv=0;for(const c of ip)iv=iv*10+CD[c]}
+  else{let total=0,sec=0,num=0,last=0,zero=false,prevU=false,after=false;
+    for(const c of ip){
+      if(CD[c]!=null){if(CD[c]===0){zero=true;num=0;prevU=false;continue}num=CD[c];after=prevU&&!zero;prevU=false}
+      else if(CU[c]){sec+=(num||1)*CU[c];num=0;last=CU[c];prevU=true;zero=false}
+      else{total+=((sec+num)||1)*CB[c];sec=0;num=0;last=CB[c];prevU=true;zero=false}}
+    if(num&&after&&last>=100)num*=last/10;iv=total+sec+num}
+  if(fp){let f='';for(const c of fp)f+=CD[c];iv+=parseFloat('0.'+f)}
+  return iv}
+function parseC(t,i){let j=i,pct=false;if(t.startsWith('百分之',j)){pct=true;j+=3;if(DIG.test(t[j]||'')){const a=parseA(t,j);if(a)return{v:a.v,pct:true,e:a.e}}}
+  let s='';while(j<t.length){const c=t[j];if(CD[c]!=null||CU[c]||CB[c]){s+=c;j++}else if((c==='點'||c==='点')&&s&&!s.includes('.')&&CD[t[j+1]]!=null){s+='.';j++}else break}
+  if(!s)return null;const v=cval(s);if(v==null)return null;
+  if(!pct&&t[j]==='趴'){pct=true;j++}
+  return{v,pct,e:j}}
+
+/* 把文字切成「顯示片段」，每段帶著用來比對的單位 */
+function tokenize(text,pyFn,ctx){
+  const t=text.replace(/[０-９]/g,d=>String.fromCharCode(d.charCodeAt(0)-0xfee0)).replace(/％/g,'%');
+  const segs=[];let i=0,run=[];const n=t.length;
+  const flush=()=>{if(!run.length)return;const s=run.map(u=>u.s).join('');let a=null;if(pyFn){try{a=pyFn(s)}catch(e){a=null}}
+    run.forEach((u,j)=>{const p=a&&a[j]?String(a[j]).toLowerCase():u.s;u.py=p;u.np=fz(p)});run=[]};
+  const lastNum=()=>{for(let k=segs.length-1;k>=0;k--){if(segs[k].u.length)return!!segs[k].u[segs[k].u.length-1].num;if(segs[k].t.trim())return false}return false};
+  const canon=w=>{flush();return tokenize(w,pyFn,null).flatMap(s=>s.u)};
+  while(i<n){
+    if(ctx&&ctx.re){ctx.re.lastIndex=i;const m=ctx.re.exec(t);
+      if(m&&m.index===i&&m[0]){const w=m[0];const lat=LAT.test(w[0])&&LAT.test(w[w.length-1]);
+        if(!lat||(!LAT.test(t[i-1]||'')&&!LAT.test(t[i+w.length]||''))){const g=ctx.map.get(w.toLowerCase().replace(/\s+/g,''));
+          if(g){flush();segs.push({t:text.slice(i,i+w.length),u:g.u.map(u=>({...u}))});i+=w.length;continue}}}}
+    const c=t[i];
+    if(DIG.test(c)){const r=parseA(t,i);if(r){flush();segs.push({t:text.slice(i,r.e),u:[numU(r.v,r.pct)]});i=r.e;
+        if(/[xX×]/.test(t[i]||'')&&!LAT.test(t[i+1]||'')){segs.push({t:text[i],u:canon('倍')});i++}continue}}
+    if(CD[c]!=null||CU[c]||CB[c]||t.startsWith('百分之',i)){const r=parseC(t,i);if(r){flush();segs.push({t:text.slice(i,r.e),u:[numU(r.v,r.pct)]});i=r.e;continue}}
+    if((c===':'||c==='：')&&lastNum()&&(DIG.test(t[i+1]||'')||CD[t[i+1]]!=null)){segs.push({t:text[i],u:canon('比')});i++;continue}
+    if((c==='~'||c==='～')&&lastNum()&&(DIG.test(t[i+1]||'')||CD[t[i+1]]!=null)){segs.push({t:text[i],u:canon('到')});i++;continue}
+    if(CJK.test(c)){const u={s:c,py:c,np:c};if(FILL.includes(c))u.fill=true;if(DROP.includes(c))u.drop=u.part=true;if(PART.includes(c))u.part=true;segs.push({t:text[i],u:[u]});run.push(u);i++;continue}
+    if(LAT.test(c)){flush();const l=c.toLowerCase();segs.push({t:text[i],u:[{s:l,py:l,np:l}]});i++;continue}
+    flush();segs.push({t:text[i],u:[]});i++}
+  flush();return segs}
+const units=(text,pyFn,ctx)=>tokenize(text,pyFn,ctx).flatMap(s=>s.u);
+
+const cost=(a,b)=>(a.k||b.k)?(a.k===b.k?0:(a.num&&b.num?.6:1)):a.s===b.s?0:a.py===b.py?.1:a.np===b.np?.35:1;
+const delC=a=>a.fill||a.soft?.3:1, insC=b=>b.soft?.3:b.part?.4:.7;
 function align(P,T){const m=P.length,n=T.length;let pr=new Float32Array(n+1),cu=new Float32Array(n+1);
-  for(let i=1;i<=m;i++){const p=P[i-1];cu[0]=pr[0]+(p.num?.35:1);
-    for(let j=1;j<=n;j++){const t=T[j-1];const s=pr[j-1]+cost(p,t),d=pr[j]+(p.num?.35:1),x=cu[j-1]+(t.num?.35:.7);cu[j]=s<d?(s<x?s:x):(d<x?d:x)}
+  for(let i=1;i<=m;i++){const p=P[i-1],dp=delC(p);cu[0]=pr[0]+dp;
+    for(let j=1;j<=n;j++){const q=T[j-1];const s=pr[j-1]+cost(p,q),d=pr[j]+dp,x=cu[j-1]+insC(q);cu[j]=s<d?(s<x?s:x):(d<x?d:x)}
     const tt=pr;pr=cu;cu=tt}
   return pr}
 function pick(D,ws,pos,lim){let bj=-1,bd=Infinity;const rel=pos-ws;const far=j=>j>=rel?j-rel:(rel-j)*3;
   for(let j=1;j<D.length;j++){const d=D[j];if(d<bd-1e-6||(Math.abs(d-bd)<1e-6&&far(j)<far(bj))){bd=d;bj=j}}
   return bj<0||bd>lim?null:{p:ws+bj,d:bd}}
-function follow(R,pos,heard,o){o=o||{};const ratio=o.ratio||.4;const m=Math.min(heard.length,10);if(m<3)return null;
-  const P=heard.slice(heard.length-m);const ws=Math.max(0,pos-8),we=Math.min(R.length,pos+90);
+function follow(R,pos,heard,o){o=o||{};const ratio=o.ratio||.4;
+  const H=heard.filter(u=>!u.drop);const m=Math.min(H.length,10);if(m<3)return null;const P=H.slice(H.length-m);
+  const ws=Math.max(0,pos-8),we=Math.min(R.length,pos+90);
   let b=pick(align(P,R.slice(ws,we)),ws,pos,Math.max(1,m*ratio));
   if(b&&b.p-pos>40&&!(m>=6&&b.d<=m*.25))b=null;
   if(b){b.k='near';return b}
   if(o.global&&m>=7&&we<R.length){const g=pick(align(P,R.slice(we-10)),we-10,pos,m*.2);if(g){g.k='skip';return g}}
   if(o.back&&m>=6&&ws>0){const bs=Math.max(0,pos-400);const g=pick(align(P,R.slice(bs,ws+4)),bs,ws+4,m*.2);if(g&&g.p<pos-3){g.k='back';return g}}
   return null}
-window.TP={unitize,follow};
-}
+root.TP={TOKVER,vocab,tokenize,units,follow,BUILTIN};
+})(typeof window!=='undefined'?window:globalThis);
+
 </script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js"></script>
@@ -259,19 +354,20 @@ const SAMPLE=`# 開場
 接下來我會分享3個方法，幫你避開這個陷阱。第一個方法是分散配置。第二個方法是設定停損。第三個方法是定期檢視你的部位。
 
 【以上是範例稿子，直接全選貼上你的稿子即可】`;
-const DEF={fs:56,lh:1.5,rl:30,mg:6,mx:true,my:false,un:88,rd:32,ln:true,cps:4.5,mode:'voice',lang:'zh-TW',sens:'n',pred:true};
+const DEF={vocab:'',fs:56,lh:1.5,rl:30,mg:6,mx:true,my:false,un:88,rd:32,ln:true,cps:4.5,mode:'voice',lang:'zh-TW',sens:'n',pred:true};
 const RATIO={s:.3,n:.4,l:.5};
 
 /* ---------- 稿子解析 ---------- */
 function clean(t){return t.replace(/\r/g,'').split('\n').map(l=>{if(/^\s*([-*_]\s*){3,}$/.test(l))return'';const h=/^\s*#{1,6}\s+/.test(l);
   l=l.replace(/^\s*#{1,6}\s+/,'').replace(/^\s*>\s?/,'').replace(/^\s*[-*+]\s+/,'').replace(/\*\*|__|`/g,'').replace(/\[([^\]]*)\]\([^)]*\)/g,'$1');return(h?'\u0001':'')+l}).join('\n')}
 const BRK=/[。！？!?；;…]/;
-function parse(text){const lines=clean(text).split('\n');const paras=[],R=[],starts=[0];
+function parse(text,ctx){const lines=clean(text).split('\n');const paras=[],R=[],starts=[0];
   for(const line of lines){const h=line.startsWith('\u0001');const s=h?line.slice(1):line;if(!s.trim())continue;
     if(h){paras.push({h:true,t:s});if(starts[starts.length-1]!==R.length)starts.push(R.length);continue}
     const segs=[];const re=/【[^】]*】|\[[^\]]*\]/g;let k=0,m;while(m=re.exec(s)){if(m.index>k)segs.push({t:s.slice(k,m.index)});segs.push({t:m[0],note:true});k=m.index+m[0].length}if(k<s.length)segs.push({t:s.slice(k)});
     const items=[];for(const g of segs){if(g.note){items.push({note:g.t});continue}
-      for(const u of TP.unitize(g.t,pyFn)){items.push(u);if(u.r){u.ri=R.length;R.push(u)}else if(BRK.test(u.s)&&starts[starts.length-1]!==R.length)starts.push(R.length)}}
+      for(const sg of TP.tokenize(g.t,pyFn,ctx)){items.push(sg);if(sg.u.length){sg.a=R.length;for(const u of sg.u){u.ri=R.length;R.push(u)}sg.b=R.length-1}
+        else if(BRK.test(sg.t)&&starts[starts.length-1]!==R.length)starts.push(R.length)}}
     paras.push({items});if(starts[starts.length-1]!==R.length)starts.push(R.length)}
   return{paras,R,starts:starts.filter(s=>s<R.length)}}
 
@@ -280,13 +376,22 @@ function Stage(host,opts){
   const st=document.createElement('div');st.className='stage';const fl=document.createElement('div');fl.className='flip';
   const ln=document.createElement('div');ln.className='rline';const tx=document.createElement('div');tx.className='txt';
   fl.append(tx,ln);st.append(fl);host.append(st);
-  let doc=null,spans=[],y=0,pos=0,shown=-1,set={...DEF},W=0,H=0;
+  let doc=null,spans=[],dimAt=[],y=0,pos=0,shown=-1,set={...DEF},W=0,H=0;
+  const OPEN='「『（(“‘《〈【[{';
   if(opts.onPick)tx.addEventListener('click',e=>{const s=e.target.closest('span');if(s&&s._i!=null)opts.onPick(s._i)});
-  function setDoc(d){doc=d;tx.textContent='';spans=new Array(d.R.length);const fr=document.createDocumentFragment();
+  function setDoc(d){doc=d;tx.textContent='';const N=d.R.length;spans=new Array(N);dimAt=Array.from({length:N},()=>[]);const fr=document.createDocumentFragment();
     for(const p of d.paras){const el=document.createElement('p');
       if(p.h){el.className='h';el.textContent=p.t}
-      else for(const u of p.items){if(u.note){const s=document.createElement('span');s.className='nt';s.textContent=u.note;el.append(s)}
-        else if(u.r){const s=document.createElement('span');s.textContent=u.s;s._i=u.ri;spans[u.ri]=s;el.append(s)}else el.append(u.s)}
+      else{let prevB=-1,pend=[];
+        for(const g of p.items){
+          if(g.note){const s=document.createElement('span');s.className='nt';s.textContent=g.note;el.append(s);continue}
+          if(!g.u.length){if(!g.t.trim()){el.append(g.t);continue}
+            const s=document.createElement('span');s.textContent=g.t;el.append(s);
+            if(OPEN.includes(g.t)||prevB<0)pend.push(s);else dimAt[prevB].push(s);continue}
+          const s=document.createElement('span');s.textContent=g.t;s._i=g.a;el.append(s);
+          for(let k=g.a;k<=g.b;k++)spans[k]=s;dimAt[g.b].push(s);
+          if(pend.length){dimAt[g.a].push(...pend);pend=[]}prevB=g.b}
+        if(pend.length&&prevB>=0)dimAt[prevB].push(...pend)}
       fr.append(el)}
     tx.append(fr);shown=-1;pos=Math.min(pos,d.R.length);paint()}
   function size(w,h){W=w;H=h;st.style.width=w+'px';st.style.height=h+'px';apply()}
@@ -296,8 +401,9 @@ function Stage(host,opts){
   function settings(s){set={...set,...s};apply()}
   function setPos(p){pos=Math.max(0,Math.min(p|0,doc?doc.R.length:0));paint()}
   function paint(){if(!doc)return;const N=doc.R.length;
-    if(shown<0){for(let i=0;i<N;i++)spans[i].className=i<pos?'d':''}
-    else{const a=Math.min(shown,pos),b=Math.min(Math.max(shown,pos),N);for(let i=a;i<b;i++)spans[i].className=i<pos?'d':''}
+    const set1=i=>{const c=i<pos?'d':'';for(const s of dimAt[i])s.className=c};
+    if(shown<0){for(let i=0;i<N;i++)set1(i)}
+    else{const a=Math.min(shown,pos),b=Math.min(Math.max(shown,pos),N);for(let i=a;i<b;i++)set1(i)}
     shown=pos}
   function target(){if(!doc||!doc.R.length)return 0;const s=spans[Math.min(pos,doc.R.length-1)];let t=s.offsetTop;if(pos>=doc.R.length)t+=s.offsetHeight;return t-set.rl/100*H+set.fs*.1}
   function tick(){const t=target();y+=(t-y)*.16;if(Math.abs(t-y)<.3)y=t;tx.style.transform=`translateY(${-y}px)`}
@@ -335,11 +441,11 @@ const appURL=()=>location.origin+location.pathname;
 
 /* ---------- 電腦控制台 ---------- */
 const Ctl=(()=>{let on=false,stage,doc,set,v,code,pos=0,disp=0,shownP=-1,fpos=0,playing=false,rec=null,want=false;
-  let fin=[],alts=[[]],miss=0,lastSig='',phone=null,last=performance.now(),heardT=0,hist=[],pubT=0,pubPend=false,sentT=0,armNew=0;
+  let ctx=null,rawFin='',rawPart='',fin=[],alts=[[]],miss=0,lastSig='',phone=null,last=performance.now(),heardT=0,hist=[],pubT=0,pubPend=false,sentT=0,armNew=0;
   const note=t=>{$('note').textContent=t||''};
   const chip=(id,c,t)=>{const e=$(id);e.className='chip '+(c||'');e.lastElementChild.textContent=t};
   function start(){if(on)return;on=true;set={...DEF,...store.get('set',{})};
-    $('src').value=store.get('script',SAMPLE);v=store.get('v',Date.now());
+    $('src').value=store.get('script',SAMPLE);v=store.get('v',Date.now());ctx=TP.vocab(set.vocab||'',pyFn);
     stage=Stage($('pvw'),{mirror:false,onPick:i=>setPos(i,true)});reparse();initSpeech();bindUI();sizePreview();addEventListener('resize',sizePreview);
     requestAnimationFrame(loop);
     code=store.get('code',null);if(!code){code=newCode();store.set('code',code)}showPair();
@@ -353,10 +459,10 @@ const Ctl=(()=>{let on=false,stage,doc,set,v,code,pos=0,disp=0,shownP=-1,fpos=0,
   function onPhone(o,ret){if(ret)return;const w=Math.round(+o.w),h=Math.round(+o.h);if(!(w>0&&h>0))return;
     const ch=!phone||phone.w!==w||phone.h!==h,first=!phone;phone={w,h,v:o.v,t:Date.now()};if(ch)sizePreview();if(first)showPair();
     if(o.v!==v&&Date.now()-sentT>3000)pubScript();paintPhone()}
-  function pubScript(){sentT=Date.now();Relay.pub('s',{v,text:$('src').value},true)}
+  function pubScript(){sentT=Date.now();Relay.pub('s',{v,text:$('src').value,voc:set.vocab||'',tv:TP.TOKVER},true)}
   function pubNow(){pubT=performance.now();Relay.pub('t',{v,pos:Math.max(0,shownP),s:{fs:set.fs,lh:set.lh,rl:set.rl,mg:set.mg,mx:set.mx,my:set.my,un:set.un,rd:set.rd,ln:set.ln}},true)}
   function pub(){if(pubPend)return;const w=Math.max(0,90-(performance.now()-pubT));pubPend=true;setTimeout(()=>{pubPend=false;pubNow()},w)}
-  function reparse(){doc=parse($('src').value);stage.setDoc(doc);pos=Math.min(pos,doc.R.length);disp=fpos=pos;shownP=-1;stage.settings(set)}
+  function reparse(){doc=parse($('src').value,ctx);stage.setDoc(doc);pos=Math.min(pos,doc.R.length);disp=fpos=pos;shownP=-1;stage.settings(set)}
   function sizePreview(){const w=phone?phone.w:390,h=phone?phone.h:844,box=$('pvw');const bw=$('pvcap').clientWidth||300,k=Math.min(bw/w,innerHeight*.44/h);
     box.style.width=w*k+'px';box.style.height=h*k+'px';stage.el.style.transform=`scale(${k})`;stage.size(w,h);
     $('pvcap').textContent=(phone?`手機畫面預覽（${w}×${h}，未鏡像）`:'手機畫面預覽')+'：點任何一個字，就從那裡開始'}
@@ -366,7 +472,7 @@ const Ctl=(()=>{let on=false,stage,doc,set,v,code,pos=0,disp=0,shownP=-1,fpos=0,
   function rate(){const now=performance.now();hist=hist.filter(h=>now-h[0]<4000);if(hist.length<2)return 4;
     const a=hist[0],b=hist[hist.length-1];const r=(b[1]-a[1])/Math.max(.3,(b[0]-a[0])/1000);return Math.max(1.5,Math.min(8,r))}
   function hear(){heardT=performance.now();
-    const show=fin.concat(alts[0]).slice(-28).map(u=>u.s).join('');$('heard').textContent=show||'…';
+    const show=(rawFin+rawPart).replace(/\s+/g,'').slice(-30);$('heard').textContent=show||'…';
     const sig=fin.length+'|'+alts.map(a=>a.map(u=>u.s).join('')).join('/');if(sig===lastSig)return;lastSig=sig;
     let best=null;for(const a of alts){const H=fin.concat(a).slice(-16);const b=TP.follow(doc.R,pos,H,{ratio:RATIO[set.sens],global:miss>=2,back:miss>=2});if(b&&(!best||b.d<best.d))best=b}
     if(!best){miss++;return}miss=0;
@@ -376,10 +482,10 @@ const Ctl=(()=>{let on=false,stage,doc,set,v,code,pos=0,disp=0,shownP=-1,fpos=0,
     rec=new SR();rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=3;
     rec.onstart=()=>{chip('cMic','on','聆聽中');paintGo()};
     rec.onresult=e=>{let inter=[];for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
-        if(r.isFinal)fin=fin.concat(TP.unitize(r[0].transcript,pyFn).filter(u=>u.r)).slice(-30);else inter.push(r)}
-      if(!inter.length)alts=[[]];
-      else{const head=inter.slice(0,-1).map(r=>r[0].transcript).join(''),lastR=inter[inter.length-1];alts=[];
-        for(let j=0;j<Math.min(3,lastR.length);j++)alts.push(TP.unitize(head+lastR[j].transcript,pyFn).filter(u=>u.r))}
+        if(r.isFinal){fin=fin.concat(TP.units(r[0].transcript,pyFn,ctx)).slice(-30);rawFin=(rawFin+r[0].transcript).slice(-80)}else inter.push(r)}
+      if(!inter.length){alts=[[]];rawPart=''}
+      else{const head=inter.slice(0,-1).map(r=>r[0].transcript).join(''),lastR=inter[inter.length-1];alts=[];rawPart=head+lastR[0].transcript;
+        for(let j=0;j<Math.min(3,lastR.length);j++)alts.push(TP.units(head+lastR[j].transcript,pyFn,ctx))}
       hear()};
     rec.onerror=e=>{const er=e.error;
       if(er==='not-allowed'||er==='service-not-allowed'){want=false;note('麥克風被封鎖了：點網址列左邊的圖示，把「麥克風」改成允許，再按一次空白鍵。')}
@@ -388,7 +494,7 @@ const Ctl=(()=>{let on=false,stage,doc,set,v,code,pos=0,disp=0,shownP=-1,fpos=0,
       else if(er==='language-not-supported'){want=false;note('這個語言不支援，請換一個語音語言。')}};
     rec.onend=()=>{if(want){chip('cMic','warn','重新連接…');setTimeout(()=>{if(want){try{rec.lang=set.lang;rec.start()}catch(x){}}},120)}else chip('cMic','','未聆聽');paintGo()}}
   function toggle(){if(set.mode==='voice'){if(!rec)return;
-      if(want){want=false;try{rec.stop()}catch(x){}}else{want=true;note('');fin=[];alts=[[]];lastSig='';miss=0;rec.lang=set.lang;try{rec.start()}catch(x){}}}
+      if(want){want=false;try{rec.stop()}catch(x){}}else{want=true;note('');fin=[];alts=[[]];rawFin=rawPart='';lastSig='';miss=0;rec.lang=set.lang;try{rec.start()}catch(x){}}}
     else{playing=!playing;fpos=pos}paintGo()}
   function paintGo(){const live=set.mode==='voice'?want:playing;$('goBtn').classList.toggle('live',live);
     $('goTxt').textContent=set.mode==='voice'?(live?'停止聆聽':'開始聆聽'):(live?'暫停捲動':'開始捲動')}
@@ -401,6 +507,8 @@ const Ctl=(()=>{let on=false,stage,doc,set,v,code,pos=0,disp=0,shownP=-1,fpos=0,
   function save(){store.set('set',set)}
   function bindUI(){const src=$('src');let tm;
     src.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(()=>{v=Date.now();store.set('script',src.value);store.set('v',v);const p=pos;reparse();setPos(Math.min(p,doc.R.length),true);pubScript();paintPhone()},450)});
+    const vb=$('sVoc');vb.value=set.vocab||'';let vt;
+    vb.addEventListener('input',()=>{clearTimeout(vt);vt=setTimeout(()=>{set.vocab=vb.value;save();ctx=TP.vocab(set.vocab,pyFn);v=Date.now();store.set('v',v);const p=pos;reparse();setPos(Math.min(p,doc.R.length),true);pubScript();paintPhone()},600)});
     $('mVoice').onclick=()=>mode('voice');$('mSpeed').onclick=()=>mode('speed');
     $('goBtn').onclick=toggle;$('bPrev').onclick=()=>sent(-1);$('bNext').onclick=()=>sent(1);$('bTop').onclick=()=>setPos(0,true);
     $('showPair').onclick=()=>{$('pcard').hidden=false};
@@ -436,7 +544,10 @@ const Dsp=(()=>{let on=false,stage,v=null,lastSt=null,liveT=0,nb=0,lock=null,hid
     $('dsp').addEventListener('click',e=>{if(!e.target.closest('#tapgo,#dstat'))stat(status(),false)});
     $('repair').onclick=()=>{store.set('pcode',null);location.hash='';location.reload()};
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&lock)wake()});
-    Relay.on('s',o=>{if(typeof o.text!=='string')return;v=o.v;stage.setDoc(parse(o.text));beat();if(lastSt)apply(lastSt);if($('tapgo').hidden)stat(status(),false)});
+    Relay.on('s',o=>{if(typeof o.text!=='string')return;
+      if(o.tv!==TP.TOKVER){let t=0;try{t=+sessionStorage.getItem('ip.rl')||0}catch(e){}if(Date.now()-t>60000){try{sessionStorage.setItem('ip.rl',Date.now())}catch(e){}stat('電腦的提詞機是新版本，手機自動更新中…',true);setTimeout(()=>location.reload(),800);return}
+        stat('電腦和手機的版本不同：請兩邊都重新整理',true);return}
+      v=o.v;stage.setDoc(parse(o.text,TP.vocab(typeof o.voc==='string'?o.voc:'',pyFn)));beat();if(lastSt)apply(lastSt);if($('tapgo').hidden)stat(status(),false)});
     Relay.on('t',(o,ret)=>{const was=Date.now()-liveT<9000;lastSt=o;if(!ret)liveT=Date.now();apply(o);if(!ret&&!was&&$('tapgo').hidden)stat(status(),false)});
     Relay.onStat(n=>{nb=n;if(n<0)stat('載入失敗：請確認手機有網路，再重新整理',true);else if(!n)stat('連線中…（確認手機有網路）',true);else beat()});
     Relay.init(code);setInterval(()=>{beat();if($('tapgo').hidden&&Date.now()-liveT>9000)stat(status(),true)},2000)}
